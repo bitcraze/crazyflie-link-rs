@@ -33,7 +33,7 @@ const SCAN_SELECTED_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// Default beacon address of the Simmyflie
 const BEACON_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 50, 0);
-const BEACON_PORT: u16 = 49999;
+const BEACON_PORT: u16 = 26500;
 /// Beacon wire format, version 1: u8 version, u8 status, u16 UDP port (LE), ...
 const BEACON_VERSION: u8 = 1;
 const BEACON_SIZE: usize = 52;
