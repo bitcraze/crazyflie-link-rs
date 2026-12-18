@@ -5,12 +5,21 @@ use async_trait::async_trait;
 use futures_channel::oneshot;
 use futures_util::lock::Mutex;
 use log::{debug, error, info, warn};
-use rusb::{DeviceHandle, DeviceList, GlobalContext};
+use rusb::{DeviceHandle, DeviceList, GlobalContext, Language};
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
+
+// Older firmware can answer with a stale status after a host aborted a control transfer, so retry once
+fn first_language(handle: &DeviceHandle<GlobalContext>, timeout: Duration) -> Option<Language> {
+    let languages = handle
+        .read_languages(timeout)
+        .or_else(|_| handle.read_languages(timeout))
+        .unwrap_or_default();
+    languages.first().copied()
+}
 
 /// A USB connection to a Crazyflie
 pub struct CrazyflieUSBConnection {
@@ -55,9 +64,8 @@ impl CrazyflieUSBConnection {
                         Err(_) => continue,
                     };
 
-                    let language = match handle.read_languages(timeout).unwrap_or_default().first()
-                    {
-                        Some(l) => *l,
+                    let language = match first_language(&handle, timeout) {
+                        Some(l) => l,
                         None => continue,
                     };
 
@@ -260,9 +268,6 @@ impl CrazyflieUSBConnection {
                 *status = ConnectionStatus::Disconnected(disconnect_message)
             });
 
-            // Best effort, do not care if the other side is dropped
-            let _ = disconnect_channel_tx.send(());
-
             // Switch the Crazyflie back into Crazyradio mode
             match usb_handle_ctrl.write_control(64, 0x01, 0x01, 0x00, &[], Duration::from_secs(1)) {
                 Ok(_) => debug!("Switched back to CR mode in CF"),
@@ -270,6 +275,9 @@ impl CrazyflieUSBConnection {
                     error!("Error switching back to CR mode in CF: {:?}", e);
                 }
             }
+
+            // Signalled last so close() returns only once the control transfer is done
+            let _ = disconnect_channel_tx.send(());
         });
 
         // Wait for, either, the connection being established or failed initialization
@@ -300,9 +308,8 @@ impl CrazyflieUSBConnection {
                         Err(_) => continue,
                     };
 
-                    let language = match handle.read_languages(timeout).unwrap_or_default().first()
-                    {
-                        Some(l) => *l,
+                    let language = match first_language(&handle, timeout) {
+                        Some(l) => l,
                         None => continue,
                     };
 
