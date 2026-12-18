@@ -260,9 +260,6 @@ impl CrazyflieUSBConnection {
                 *status = ConnectionStatus::Disconnected(disconnect_message)
             });
 
-            // Best effort, do not care if the other side is dropped
-            let _ = disconnect_channel_tx.send(());
-
             // Switch the Crazyflie back into Crazyradio mode
             match usb_handle_ctrl.write_control(64, 0x01, 0x01, 0x00, &[], Duration::from_secs(1)) {
                 Ok(_) => debug!("Switched back to CR mode in CF"),
@@ -270,6 +267,9 @@ impl CrazyflieUSBConnection {
                     error!("Error switching back to CR mode in CF: {:?}", e);
                 }
             }
+
+            // Signalled last so close() returns only once the control transfer is done
+            let _ = disconnect_channel_tx.send(());
         });
 
         // Wait for, either, the connection being established or failed initialization
