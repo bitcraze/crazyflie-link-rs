@@ -48,13 +48,6 @@ impl CrazyflieUSBConnection {
                         Err(_) => continue,
                     };
 
-                    handle.claim_interface(0)?;
-
-                    let handle_ctrl = match device.open() {
-                        Ok(d) => d,
-                        Err(_) => continue,
-                    };
-
                     let language = match handle.read_languages(timeout).unwrap_or_default().first()
                     {
                         Some(l) => *l,
@@ -62,9 +55,16 @@ impl CrazyflieUSBConnection {
                     };
 
                     let detected_serial =
-                        handle.read_serial_number_string(language, &device_desc, timeout)?;
+                        match handle.read_serial_number_string(language, &device_desc, timeout) {
+                            Ok(s) => s,
+                            Err(_) => continue,
+                        };
 
                     if detected_serial == serial {
+                        handle.claim_interface(0)?;
+
+                        let handle_ctrl = device.open()?;
+
                         return Ok((device_desc, handle, handle_ctrl, detected_serial));
                     }
                 }
@@ -307,7 +307,10 @@ impl CrazyflieUSBConnection {
                     };
 
                     let serial =
-                        handle.read_serial_number_string(language, &device_desc, timeout)?;
+                        match handle.read_serial_number_string(language, &device_desc, timeout) {
+                            Ok(s) => s,
+                            Err(_) => continue,
+                        };
 
                     found.push(format!("usb://{}", serial));
                 }
